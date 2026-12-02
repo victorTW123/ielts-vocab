@@ -1,11 +1,12 @@
-// IELTS VocabDeck v2.0.1 — Offline PWA Service Worker
-const CACHE_NAME = "ielts-vocabdeck-v2.0.1";
+// IELTS VocabDeck v2.0.3 — Offline PWA Service Worker
+const CACHE_NAME = "ielts-vocabdeck-v2.0.3";
 const ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./manifest.json",
   "./icon.svg",
+  "./apple-touch-icon.png",
   "./data/vocab.js",
   "./js/lemmatizer.js",
   "./js/fuzzy.js",

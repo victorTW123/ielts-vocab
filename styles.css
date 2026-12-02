@@ -66,8 +66,8 @@ html, body {
 
 /* Header */
 .app-header {
-  height: 58px;
-  padding: 0 14px;
+  height: calc(58px + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) 14px 0;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   display: flex;
@@ -849,7 +849,8 @@ html, body {
 
 /* Bottom Navigation (5 Tabs) */
 .bottom-nav {
-  height: 62px;
+  height: calc(62px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   background: var(--surface);
   border-top: 1px solid var(--border);
   display: grid;
@@ -1544,13 +1545,14 @@ body[data-theme="dark"] .dup-warning-box {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.48);
+  background: rgba(15, 23, 42, 0.56);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 18px;
   z-index: 100;
-  backdrop-filter: blur(2px);
+  isolation: isolate;
+  overscroll-behavior: contain;
 }
 
 .modal-sheet {
@@ -1563,12 +1565,12 @@ body[data-theme="dark"] .dup-warning-box {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: modalPop 0.18s ease-out;
+  animation: modalPop 0.14s ease-out;
 }
 
 @keyframes modalPop {
-  from { opacity: 0; transform: scale(0.95) translateY(8px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .modal-header {
@@ -1578,6 +1580,7 @@ body[data-theme="dark"] .dup-warning-box {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-shrink: 0;
 }
 
 .modal-title {
@@ -1599,11 +1602,20 @@ body[data-theme="dark"] .dup-warning-box {
 }
 
 .modal-body {
+  flex: 1;
+  min-height: 0;
   padding: 14px 16px;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.modal-body > * {
+  flex-shrink: 0;
 }
 
 .modal-clickable-card {

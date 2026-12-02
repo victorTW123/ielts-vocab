@@ -1,0 +1,19 @@
+{
+  "name": "IELTS VocabDeck 雅思單字卡",
+  "short_name": "IELTS單字卡",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5f7fb",
+  "theme_color": "#1e3a5f",
+  "description": "10,000+ 雅思單字與片語互動單字卡",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

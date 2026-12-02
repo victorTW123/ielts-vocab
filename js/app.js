@@ -508,11 +508,7 @@
 
                   ${
                     memo
-                      ? `
-                        <div class="memo-preview-box">
-                          <span class="memo-preview-label">📝 我的便條：</span>${escapeHtml(memo.text)}
-                        </div>
-                      `
+                      ? `<div class="memo-preview-box"><span class="memo-preview-icon">📝</span><span class="memo-preview-text">${escapeHtml(memo.text)}</span></div>`
                       : ""
                   }
                 </div>
@@ -2611,9 +2607,49 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Session Resume (restores exact tab, mode, and card position after reopen)
+  // ---------------------------------------------------------------------------
+  const SESSION_KEY = "ielts_vocabdeck_session_v1";
+
+  function saveSession() {
+    try {
+      localStorage.setItem(
+        SESSION_KEY,
+        JSON.stringify({
+          tab: ui.tab,
+          homeSubTab: ui.homeSubTab,
+          catalogCategory: ui.catalogCategory,
+          libraryMode: ui.libraryMode,
+          studyIndex: ui.studyIndex
+        })
+      );
+    } catch {
+      // ignore
+    }
+  }
+
+  function restoreSession() {
+    try {
+      const raw = localStorage.getItem(SESSION_KEY);
+      if (!raw) return;
+      const s = JSON.parse(raw);
+      if (["search", "learned", "home", "learning", "memo"].includes(s.tab)) ui.tab = s.tab;
+      if (s.homeSubTab === "catalog" || s.homeSubTab === "deck") ui.homeSubTab = s.homeSubTab;
+      if (typeof s.catalogCategory === "string" || s.catalogCategory === null) {
+        ui.catalogCategory = s.catalogCategory;
+      }
+      if (s.libraryMode) ui.libraryMode = { ...ui.libraryMode, ...s.libraryMode };
+      if (s.studyIndex) ui.studyIndex = { ...ui.studyIndex, ...s.studyIndex };
+    } catch {
+      // ignore
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Master Render & Global Listeners (including Desktop Keyboard Shortcuts!)
   // ---------------------------------------------------------------------------
   function render() {
+    saveSession();
     syncChrome();
     if (ui.tab === "home") {
       renderHome();
@@ -2694,7 +2730,96 @@
     }
   });
 
+  // Android System Back Button Guard (layered back navigation + double-back to exit at 5 root screens)
+  let lastRootBackTime = 0;
+
+  function armHistoryGuard() {
+    try {
+      history.pushState({ appGuard: true }, "");
+    } catch {
+      // ignore on file:// restrictions if any
+    }
+  }
+
+  try {
+    history.replaceState({ appRoot: true }, "");
+    history.pushState({ appGuard: true }, "");
+  } catch {
+    // ignore
+  }
+
+  window.addEventListener("popstate", () => {
+    // 1. If any modal is open -> close it (respecting unsaved changes guard!)
+    if (!modalBackdrop.classList.contains("hidden")) {
+      requestCloseModal(false);
+      armHistoryGuard();
+      return;
+    }
+
+    // 2. If viewing an externally jumped word card -> return to original card
+    if (ui.externalJumpCardId) {
+      ui.externalJumpCardId = null;
+      resetCardState(true);
+      render();
+      armHistoryGuard();
+      return;
+    }
+
+    // 3. If viewing a Search detail card -> return to Search list
+    if (ui.tab === "search" && ui.searchDetailCardId) {
+      ui.searchDetailCardId = null;
+      clearLoopState();
+      resetCardState(true);
+      render();
+      armHistoryGuard();
+      return;
+    }
+
+    // 4. If viewing a Home Catalog detail card -> return to category list
+    if (ui.tab === "home" && ui.homeSubTab === "catalog" && ui.catalogDetailCardId) {
+      ui.catalogDetailCardId = null;
+      clearLoopState();
+      resetCardState(true);
+      render();
+      armHistoryGuard();
+      return;
+    }
+
+    // 5. If inside a Home Catalog category folder -> return to shelf
+    if (ui.tab === "home" && ui.homeSubTab === "catalog" && ui.catalogCategory) {
+      ui.catalogCategory = null;
+      ui.catalogQuery = "";
+      ui.listLimit = 60;
+      render();
+      armHistoryGuard();
+      return;
+    }
+
+    // 6. If on Home Catalog shelf -> return to Home swipe deck
+    if (ui.tab === "home" && ui.homeSubTab === "catalog") {
+      ui.homeSubTab = "deck";
+      clearLoopState();
+      resetCardState(true);
+      render();
+      armHistoryGuard();
+      return;
+    }
+
+    // 7. At one of the 5 top-level screens -> Double-back within 2s to exit!
+    const now = Date.now();
+    if (now - lastRootBackTime < 2000) {
+      saveSession();
+      // Do NOT re-arm; allow browser/PWA to exit to home screen
+      history.back();
+    } else {
+      lastRootBackTime = now;
+      showToast("再按一次返回鍵退出");
+      armHistoryGuard();
+    }
+  });
+
   // Boot
+  restoreSession();
   applyTheme();
   rebuildHomeDeck();
   render();

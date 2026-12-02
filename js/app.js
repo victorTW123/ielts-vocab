@@ -633,7 +633,20 @@
     if (btnRight) btnRight.addEventListener("click", () => animateSwipeOut("learning"));
     if (btnUndo) btnUndo.addEventListener("click", performUndo);
 
+    // Swipe gesture handling (works smoothly anywhere on card including example sentences & underlined words)
+    let startX = 0;
+    let startY = 0;
+    let currentX = 0;
+    let isDragging = false;
+    let pointerActive = false;
+    let suppressNextClick = false;
+
     flashcardEl.addEventListener("click", (e) => {
+      if (suppressNextClick) {
+        suppressNextClick = false;
+        e.stopPropagation();
+        return;
+      }
       const selection = window.getSelection ? window.getSelection().toString() : "";
       if (selection && selection.trim().length > 0) return;
 
@@ -680,20 +693,17 @@
       }
     });
 
-    // Swipe gesture handling
-    let startX = 0;
-    let startY = 0;
-    let currentX = 0;
-    let isDragging = false;
-    let pointerActive = false;
-
     flashcardEl.addEventListener("pointerdown", (e) => {
-      if (e.target.closest("button") || e.target.closest(".vocab-link")) return;
+      // Only ignore drags starting directly on dedicated buttons; allow swiping over example text & underlined words!
+      if (e.target.closest("button")) return;
       pointerActive = true;
       isDragging = false;
+      suppressNextClick = false;
       startX = e.clientX;
       startY = e.clientY;
       currentX = 0;
+      // Always clear any leftover inline transition from a previous snap-back!
+      flashcardEl.style.transition = "";
     });
 
     flashcardEl.addEventListener("pointermove", (e) => {
@@ -702,9 +712,14 @@
       const dy = e.clientY - startY;
 
       if (!isDragging) {
-        if (Math.abs(dx) > 18 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+        if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.15) {
           isDragging = true;
+          suppressNextClick = true;
           flashcardEl.classList.add("dragging");
+          flashcardEl.style.transition = "none";
+          if (flashcardEl.setPointerCapture) {
+            try { flashcardEl.setPointerCapture(e.pointerId); } catch {}
+          }
         } else if (Math.abs(dy) > 18) {
           pointerActive = false;
           return;
@@ -717,7 +732,7 @@
       const rot = dx * 0.045;
       flashcardEl.style.transform = `translateX(${dx}px) rotate(${rot}deg)`;
 
-      const progress = Math.min(Math.abs(dx) / 95, 1);
+      const progress = Math.min(Math.abs(dx) / 90, 1);
       if (dx < 0) {
         stampLearned.style.opacity = String(progress);
         stampLearning.style.opacity = "0";
@@ -727,23 +742,32 @@
       }
     });
 
-    function endDrag() {
+    function endDrag(e) {
       if (!pointerActive) return;
       pointerActive = false;
-      if (!isDragging) return;
+      if (e && flashcardEl.releasePointerCapture) {
+        try { flashcardEl.releasePointerCapture(e.pointerId); } catch {}
+      }
+      if (!isDragging) {
+        flashcardEl.style.transition = "";
+        return;
+      }
       isDragging = false;
       flashcardEl.classList.remove("dragging");
 
-      const threshold = 95;
+      const threshold = 85;
       if (currentX < -threshold) {
         animateSwipeOut("learned");
       } else if (currentX > threshold) {
         animateSwipeOut("learning");
       } else {
-        flashcardEl.style.transition = "transform 0.25s cubic-bezier(0.22, 1, 0.36, 1)";
+        flashcardEl.style.transition = "transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)";
         flashcardEl.style.transform = "";
         stampLearned.style.opacity = "0";
         stampLearning.style.opacity = "0";
+        setTimeout(() => {
+          if (!isDragging) flashcardEl.style.transition = "";
+        }, 230);
       }
     }
 

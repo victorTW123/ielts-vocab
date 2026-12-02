@@ -282,6 +282,7 @@ html, body {
   flex-direction: column;
   padding: 16px 18px;
   overflow: hidden;
+  touch-action: pan-y;
 }
 
 .card-back {
@@ -508,6 +509,7 @@ html, body {
   padding-top: 10px;
   overflow-y: auto;
   min-height: 0;
+  touch-action: pan-y;
 }
 
 .card-back-body > * {

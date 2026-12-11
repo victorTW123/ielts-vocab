@@ -3,6 +3,8 @@
 (function () {
   "use strict";
 
+  const APP_VERSION = "v2.0.6";
+  const APP_UPDATED = "2026-12-11";
   const BUILTIN_CARDS = window.VOCAB_DATA || [];
   let ALL_CARDS = [];
 
@@ -2526,6 +2528,10 @@
             📤 匯入還原
             <input type="file" id="input-import-json" accept="application/json,.json" style="display:none;" />
           </label>
+        </div>
+
+        <div style="margin-top:8px;padding-top:10px;border-top:1px dashed var(--border);text-align:center;font-size:11.5px;color:var(--text-muted);">
+          IELTS VocabDeck <strong>${APP_VERSION}</strong> · 更新日期：${APP_UPDATED}
         </div>
       </div>
       <div class="modal-sticky-footer" style="justify-content:space-between;">

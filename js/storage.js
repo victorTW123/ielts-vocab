@@ -108,13 +108,15 @@ window.AppStorage = (function () {
     };
   }
 
-  function setCardStatus(cardId, newStatus, recordUndo = true) {
+  function setCardStatus(cardId, newStatus, recordUndo = true, meta = null) {
     const prevStatus = state.status[cardId] || null;
     const wasPending = state.pendingQueue.includes(cardId);
 
     if (recordUndo) {
       undoStack.push({
+        type: "status",
         cardId,
+        meta,
         prevStatus,
         wasPending,
         prevLearnedOrder: [...state.learnedOrder],
@@ -143,6 +145,15 @@ window.AppStorage = (function () {
     save();
   }
 
+  function recordNavUndo(cardId, meta = null) {
+    undoStack.push({
+      type: "nav",
+      cardId,
+      meta
+    });
+    if (undoStack.length > 30) undoStack.shift();
+  }
+
   function canUndo() {
     return undoStack.length > 0;
   }
@@ -150,16 +161,22 @@ window.AppStorage = (function () {
   function undoLastStatus() {
     if (!undoStack.length) return null;
     const entry = undoStack.pop();
-    if (entry.prevStatus) {
-      state.status[entry.cardId] = entry.prevStatus;
-    } else {
-      delete state.status[entry.cardId];
+    if (entry.type === "status") {
+      if (entry.prevStatus) {
+        state.status[entry.cardId] = entry.prevStatus;
+      } else {
+        delete state.status[entry.cardId];
+      }
+      state.learnedOrder = entry.prevLearnedOrder;
+      state.learningOrder = entry.prevLearningOrder;
+      state.pendingQueue = entry.prevPendingQueue;
+      save();
     }
-    state.learnedOrder = entry.prevLearnedOrder;
-    state.learningOrder = entry.prevLearningOrder;
-    state.pendingQueue = entry.prevPendingQueue;
-    save();
-    return entry.cardId;
+    return {
+      cardId: entry.cardId,
+      meta: entry.meta || null,
+      wasStatusChange: entry.type === "status"
+    };
   }
 
   function addToPending(cardId) {
@@ -169,6 +186,24 @@ window.AppStorage = (function () {
       return true;
     }
     return false;
+  }
+
+  function removeFromPending(cardId) {
+    if (state.pendingQueue.includes(cardId)) {
+      state.pendingQueue = state.pendingQueue.filter((id) => id !== cardId);
+      save();
+      return true;
+    }
+    return false;
+  }
+
+  function togglePending(cardId) {
+    if (state.pendingQueue.includes(cardId)) {
+      removeFromPending(cardId);
+      return false; // removed
+    }
+    addToPending(cardId);
+    return true; // added
   }
 
   function isPending(cardId) {
@@ -324,9 +359,12 @@ window.AppStorage = (function () {
     getState,
     getDailyStats,
     setCardStatus,
+    recordNavUndo,
     canUndo,
     undoLastStatus,
     addToPending,
+    removeFromPending,
+    togglePending,
     isPending,
     setMemo,
     getMemo,

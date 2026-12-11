@@ -1694,6 +1694,35 @@ body[data-theme="dark"] .dup-warning-box {
   color: var(--pending);
 }
 
+/* Unified Compact Pending Pin Pill (＋📌 / ✓ 📌) */
+.mini-pending-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 25px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+
+.mini-pending-btn.added {
+  background: var(--pending-bg);
+  color: var(--pending);
+  border-color: #c4b5fd;
+}
+
+.mini-pending-btn:active {
+  transform: scale(0.94);
+}
+
 .poly-card-item {
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -1777,7 +1806,7 @@ body[data-theme="dark"] .dup-warning-box {
   font-size: 12.5px;
   font-weight: 600;
   white-space: nowrap;
-  z-index: 90;
+  z-index: 200;
   pointer-events: none;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
 }

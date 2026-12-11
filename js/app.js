@@ -595,15 +595,48 @@
     }
 
     function performUndo() {
-      const restoredId = AppStorage.undoLastStatus();
-      if (restoredId) {
-        if (ui.tab === "home") {
+      const undone = AppStorage.undoLastStatus();
+      if (!undone) return;
+      const restoredId = undone.cardId;
+      const meta = undone.meta || {};
+      const st = AppStorage.getState();
+
+      if (ui.tab === "home") {
+        // If card was NOT restored into pendingQueue (which already sits at index 0), put it at index 0 of homeDeckIds
+        if (!st.pendingQueue.includes(restoredId)) {
           ui.homeDeckIds = [restoredId, ...ui.homeDeckIds.filter((id) => id !== restoredId)];
         }
-        resetCardState(true);
-        showToast("已復原上一次分類");
-        render();
+      } else if (ui.tab === "learning" || ui.tab === "learned" || ui.tab === "memo") {
+        const libType = ui.tab;
+        const baseList =
+          libType === "learning"
+            ? st.learningOrder
+            : libType === "learned"
+            ? st.learnedOrder
+            : AppStorage.getAllMemos().map((m) => m.cardId);
+
+        if (ui.studyShuffle[libType]) {
+          // Ensure restored card is placed right back at its previous shuffle slot so it appears immediately
+          const prevIdx = typeof meta.prevIndex === "number" ? meta.prevIndex : ui.studyIndex[libType];
+          const filtered = ui.shuffledStudyIds[libType].filter((id) => id !== restoredId);
+          const safeIdx = Math.max(0, Math.min(prevIdx, filtered.length));
+          filtered.splice(safeIdx, 0, restoredId);
+          ui.shuffledStudyIds[libType] = filtered;
+          ui.studyIndex[libType] = safeIdx;
+        } else {
+          const foundIdx = baseList.indexOf(restoredId);
+          if (foundIdx >= 0) {
+            ui.studyIndex[libType] = foundIdx;
+          } else if (typeof meta.prevIndex === "number") {
+            ui.studyIndex[libType] = Math.max(0, meta.prevIndex);
+          }
+        }
       }
+
+      clearLoopState();
+      resetCardState(true);
+      showToast("已復原上一次操作");
+      render();
     }
 
     function flipCard() {
@@ -1382,8 +1415,9 @@
           return;
         }
 
+        const studyMeta = { tab: libType, prevIndex: ui.studyIndex[libType] };
         if (libType === "memo") {
-          AppStorage.setCardStatus(activeCard.id, direction, true);
+          AppStorage.setCardStatus(activeCard.id, direction, true, studyMeta);
           ui.studyIndex.memo = (ui.studyIndex.memo + 1) % studyIds.length;
           showToast(
             direction === "learned"
@@ -1391,10 +1425,12 @@
               : `已標記【學習中】：${activeCard.word}，下一張`
           );
         } else if (direction === libType) {
+          // Record nav undo so even same-side swipes can be undone back to this exact card!
+          AppStorage.recordNavUndo(activeCard.id, studyMeta);
           ui.studyIndex[libType] = (ui.studyIndex[libType] + 1) % studyIds.length;
           showToast(direction === "learned" ? "保持在【已學會】，下一張" : "繼續留在【學習中】，下一張");
         } else {
-          AppStorage.setCardStatus(activeCard.id, direction, true);
+          AppStorage.setCardStatus(activeCard.id, direction, true, studyMeta);
           showToast(`已移至【${direction === "learned" ? "已學會" : "學習中"}】：${activeCard.word}`);
         }
         resetCardState(true);
@@ -1617,9 +1653,9 @@
     const searchUndoBtn = document.getElementById("btn-search-undo");
     if (searchUndoBtn) {
       searchUndoBtn.addEventListener("click", () => {
-        const restoredId = AppStorage.undoLastStatus();
+        const undone = AppStorage.undoLastStatus();
         ui.searchUndoInfo = null;
-        if (restoredId) showToast("已復原上一次分類");
+        if (undone) showToast("已復原上一次分類");
         render();
       });
     }
@@ -1691,20 +1727,42 @@
     }
   });
 
+  // Unified helper for binding compact ＋📌 / ✓ 📌 pending toggle buttons
+  function renderMiniPendingBtn(cardId) {
+    const isAdded = AppStorage.isPending(cardId);
+    return `<button type="button" class="mini-pending-btn ${isAdded ? "added" : ""}" data-toggle-pending="${escapeHtml(cardId)}" title="加入或取消待處理單字">${isAdded ? "✓ 📌" : "＋📌"}</button>`;
+  }
+
+  function bindMiniPendingButtons(rootEl) {
+    rootEl.querySelectorAll("[data-toggle-pending]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const cid = btn.dataset.togglePending;
+        const added = AppStorage.togglePending(cid);
+        btn.classList.toggle("added", added);
+        btn.textContent = added ? "✓ 📌" : "＋📌";
+        syncChrome();
+        showToast(added ? "已加入待處理單字" : "取消加入待處理單字");
+      });
+    });
+  }
+
   function openWordPreviewModal(matchedToken, baseWord, canJumpExternal) {
     const cards = VocabIndex.getCardsByWord(baseWord);
     if (!cards.length) return;
     const primaryCard = cards[0];
     const isInflected = matchedToken.toLowerCase() !== baseWord.toLowerCase();
-    const alreadyPending = AppStorage.isPending(primaryCard.id);
 
     const meaningsHtml = cards
       .map(
         (c) => `
-          <div class="preview-meaning-item">
-            <span class="pos-tag">${escapeHtml(c.pos)}</span>
-            ${levelBadgeHtml(c.level)}
-            <strong style="margin-left:4px;">${escapeHtml(c.zh)}</strong>
+          <div class="preview-meaning-item" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <div style="flex:1;min-width:0;">
+              <span class="pos-tag">${escapeHtml(c.pos)}</span>
+              ${levelBadgeHtml(c.level)}
+              <strong style="margin-left:4px;">${escapeHtml(c.zh)}</strong>
+            </div>
+            ${renderMiniPendingBtn(c.id)}
           </div>
         `
       )
@@ -1731,13 +1789,9 @@
 
         ${
           !canJumpExternal
-            ? `<div class="modal-notice">目前處於主頁分類或字族小輪迴中，不直接跳往外部單字；可加入「待處理單字」回主頁優先練習。</div>`
+            ? `<div class="modal-notice">目前不直接跳往外部單字，可點右側「＋📌」加入待處理單字（主頁優先出題）。</div>`
             : ""
         }
-
-        <button class="btn-pending ${alreadyPending ? "added" : ""}" id="btn-add-pending">
-          ${alreadyPending ? "✓ 已在待處理單字清單中" : "📌 加入待處理單字（主頁優先出題）"}
-        </button>
       </div>
     `);
 
@@ -1746,22 +1800,17 @@
       speakText(baseWord);
     });
 
+    bindMiniPendingButtons(modalSheet);
+
     if (canJumpExternal) {
-      document.getElementById("preview-card-body").addEventListener("click", () => {
+      document.getElementById("preview-card-body").addEventListener("click", (e) => {
+        if (e.target.closest("[data-toggle-pending]")) return;
         closeModal();
         ui.externalJumpCardId = primaryCard.id;
         resetCardState(true);
         render();
       });
     }
-
-    document.getElementById("btn-add-pending").addEventListener("click", (e) => {
-      e.stopPropagation();
-      const added = AppStorage.addToPending(primaryCard.id);
-      showToast(added ? `已將「${primaryCard.word}」加入待處理單字` : `「${primaryCard.word}」已在待處理清單中`);
-      syncChrome();
-      closeModal();
-    });
   }
 
   function openFamilyModal(currentCard, canSwitchFamily) {
@@ -1774,13 +1823,16 @@
       return `
         <div class="poly-card-item ${isCurrent ? "current" : ""} ${clickable ? "clickable" : ""}" data-family-id="${c.id}">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0;">
               <strong>${escapeHtml(c.word)}</strong>
               <span class="pos-tag">${escapeHtml(c.pos)}</span>
               ${formatCustomBadge(c)}
               ${formatPhraseBadge(c)}
             </div>
-            ${levelBadgeHtml(c.level)}
+            <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+              ${!isCurrent ? renderMiniPendingBtn(c.id) : ""}
+              ${levelBadgeHtml(c.level)}
+            </div>
           </div>
           <div style="font-size:13.5px;font-weight:700;color:var(--text-primary);margin-top:2px;">${escapeHtml(c.zh)}</div>
           <div style="font-size:12px;color:var(--text-secondary);">${escapeHtml(c.exampleEn)}</div>
@@ -1810,17 +1862,20 @@
       <div class="modal-body">
         ${
           !canSwitchFamily
-            ? `<div class="modal-notice">目前模式僅供預覽，進入單字庫「背單字模式」或「搜尋」即可自由切換並自動串接輪迴。</div>`
-            : `<div class="modal-notice">可自由點擊切換各意思與片語；凡點看過的字卡會自動排隊，全部選邊後才進入下一個單字。</div>`
+            ? `<div class="modal-notice">目前模式僅供預覽，可點右上角「＋📌」將其他意思或片語加入主頁待處理佇列。</div>`
+            : `<div class="modal-notice">可點擊切換各意思與片語（自動串接小輪迴），或點右上角「＋📌」加入待處理。</div>`
         }
         ${meaningsSection}
         ${phrasesSection}
       </div>
     `);
 
+    bindMiniPendingButtons(modalSheet);
+
     if (canSwitchFamily) {
       modalSheet.querySelectorAll(".poly-card-item.clickable").forEach((el) => {
-        el.addEventListener("click", () => {
+        el.addEventListener("click", (e) => {
+          if (e.target.closest("[data-toggle-pending]")) return;
           const targetId = el.dataset.familyId;
           closeModal();
           switchToFamilyCard(currentCard.id, targetId);
